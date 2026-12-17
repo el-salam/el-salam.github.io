@@ -440,8 +440,8 @@
         <div class="text-xs sm:text-sm">
           <p class="font-bold text-terracotta uppercase tracking-wider text-[11px]">Waktunya Membaca</p>
           <p class="text-ink font-medium">
-            "<span x-text="getPostTitle(dueReminders[0].postId)"></span>"
-            <span x-show="dueReminders[0].reminderNote" class="text-taupe font-normal"> — <span x-text="dueReminders[0].reminderNote"></span></span>
+            "<span x-text="getPostTitle(dueReminders[0]?.postId)"></span>"
+            <span x-show="dueReminders[0]?.reminderNote" class="text-taupe font-normal"> — <span x-text="dueReminders[0]?.reminderNote"></span></span>
           </p>
         </div>
       </div>
@@ -2231,6 +2231,109 @@ Semoga ruang kecil ini menjadi pengingat bahwa kita selalu boleh memelankan lang
           { id: 5, left: 84, dur: 18, delay: 5, drift: 36, scale: 0.85, opacity: 0.38, color: '#D89A9E' }
         ],
 
+        /* ---------- GETTERS ---------- */
+        get currentUser() { return this.users.find(u => u.id === this.settings.sessionUserId) || null; },
+        get ownerUser() { return this.users.find(u => u.role === 'owner') || null; },
+        get publishedPosts() {
+          return this.posts.filter(p => p.status === 'published').sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        },
+        get filteredPublicPosts() {
+          const q = this.searchQuery.trim().toLowerCase();
+          const list = this.publishedPosts.filter(p =>
+            (this.selectedCategory === 'Semua' || p.category === this.selectedCategory) &&
+            (!q || [p.title, p.subtitle, p.content, (p.tags || []).join(' '), this.getUser(p.authorId).name].join(' ').toLowerCase().includes(q)));
+          const s = String(this.sortBy);
+          if (/old|lama/i.test(s)) list.reverse();
+          else if (/pop|like|apre/i.test(s)) list.sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+          else if (s === 'fastest') list.sort((a, b) => (a.content || '').length - (b.content || '').length);
+          return list;
+        },
+        get activePost() { return this.posts.find(p => p.id === this.activePostId) || null; },
+        get activePostComments() {
+          return this.comments.filter(c => c.postId === this.activePostId).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        },
+        get wishEvents() { return this.calendarEvents.filter(e => e.type === 'wish'); },
+        get editorWordCount() { return this.editorForm.content.trim().split(/\s+/).filter(Boolean).length; },
+        get editorReadTime() { return Math.max(1, Math.ceil(this.editorWordCount / 200)); },
+        get readerPaperClass() {
+          return { cream: 'bg-[#FDFBF7] text-[#2B2623]', white: 'bg-white text-[#2B2623]', sage: 'bg-[#EEF2ED] text-[#2B2623]', night: 'dark bg-[#1B1716] text-[#EDE6E1]' }[this.readerPrefs.paper];
+        },
+        get readerTypographyClass() {
+          const r = this.readerPrefs;
+          return [{ sm: 'text-sm', md: 'text-base', lg: 'text-lg', xl: 'text-xl' }[r.size],
+            r.font === 'serif' ? 'font-serif' : 'font-sans',
+            { normal: 'leading-normal', relaxed: 'leading-relaxed', loose: 'leading-loose' }[r.leading]].join(' ');
+        },
+
+        /* ---------- HELPERS ---------- */
+        async saveSetting(key, value) {
+          this.settings[key] = value;
+          await VTAAnduDB.put('app_settings', { key, value });
+        },
+        showToast(msg) {
+          this.toastMessage = msg;
+          clearTimeout(this.toastTimer);
+          this.toastTimer = setTimeout(() => { this.toastMessage = ''; }, 3500);
+        },
+        fireConfetti() {
+          if (typeof window.confetti !== 'function') return;
+          window.confetti({ particleCount: 140, spread: 90, origin: { y: 0.65 }, zIndex: 9999, colors: ['#D89A9E', '#E6C280', '#F2C6C9', '#94AD9B'] });
+        },
+        activeWishlistUserId() { return this.currentUser?.id || 'guest'; },
+        getWishlistItem(postId) { return this.wishlist.find(w => w.userId === this.activeWishlistUserId() && w.postId === postId); },
+        isInWishlist(postId) { return Boolean(this.getWishlistItem(postId)); },
+        isCompleted(postId) { return this.getWishlistItem(postId)?.status === 'completed'; },
+
+        /* ---------- GERBANG ULANG TAHUN ---------- */
+        openBirthdayGift(withMusic) {
+          this.showBirthdayGate = false;
+          if (withMusic) this.musicPlaying = VTAAudio.start();
+          this.fireConfetti();
+          this.saveSetting('gateOpened', true);
+        },
+        replayBirthdayGate() {
+          if (this.activePostId) this.closeReader();
+          this.showBirthdayGate = true;
+          window.scrollTo({ top: 0 });
+        },
+
+        /* ---------- PEMBACA ---------- */
+        openReader(id) {
+          this.activePostId = id;
+          this.showBirthdayGate = false;
+          this.readingProgress = 0;
+          history.replaceState(null, '', '#post=' + id);
+          this.$nextTick(() => { if (this.$refs.readerOverlay) this.$refs.readerOverlay.scrollTop = 0; });
+        },
+        closeReader() {
+          this.activePostId = null;
+          this.readerMode = false;
+          this.showComfortPanel = false;
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        },
+        toggleReaderMode() { this.readerMode = !this.readerMode; this.showComfortPanel = false; },
+        updateReadingProgress(e) {
+          const el = e.target, max = el.scrollHeight - el.clientHeight;
+          this.readingProgress = max > 0 ? Math.min(100, (el.scrollTop / max) * 100) : 100;
+        },
+        openShareModal(post) { this.shareTargetPost = post; },
+        shareText(post) { return `"${post.title}" — ${this.getUser(post.authorId).name}\nhttps://vta.andu.my.id/#post=${post.id}`; },
+        buildWaUrl(post, target) {
+          if (!post) return '#';
+          const hello = target === 'group' ? 'Halo teman-teman, ada tulisan menarik:' : 'Hai, coba baca tulisan ini:';
+          return 'https://wa.me/?text=' + encodeURIComponent(hello + '\n' + this.shareText(post));
+        },
+        copyShareLink(post) { this.copyText(this.shareText(post)); this.showToast('📋 Tautan disalin!'); },
+        exportPostToTXT(post) {
+          const text = `${post.title}\n${post.subtitle || ''}\n${this.getUser(post.authorId).name}\n\n${post.content}`;
+          this.downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), post.id + '.txt');
+        },
+        exportPostToPDF(post) {
+          const el = document.getElementById('vta-print-area');
+          if (!window.html2pdf || !el) return window.print();
+          window.html2pdf().set({ margin: 12, filename: post.id + '.pdf', html2canvas: { scale: 2 }, jsPDF: { format: 'a4' } }).from(el).save();
+        },
+
         /* ---------- INIT & SEEDING ---------- */
         async initApp() {
           await VTAAnduDB.open();
@@ -2830,25 +2933,6 @@ Semoga ruang kecil ini menjadi pengingat bahwa kita selalu boleh memelankan lang
             this.showToast(err.message);
           }
         },
-        async saveReadingReminder() {
-          if (!this.reminderForm.datetime) return;
-          const postId = this.reminderModalPostId;
-          const iso = new Date(this.reminderForm.datetime).toISOString();
-          let item = this.getWishlistItem(postId);
-          if (!item) {
-            item = { id: `wl-${this.activeWishlistUserId()}-${postId}`, userId: this.activeWishlistUserId(), postId, status: 'wishlist', reminderAt: iso, reminderNote: this.reminderForm.note.trim(), reminderTriggered: false };
-            this.wishlist.push(item);
-          } else { item.reminderAt = iso; item.reminderNote = this.reminderForm.note.trim(); item.reminderTriggered = false; }
-          await VTAAnduDB.put('wishlist', item);
-          const ev = { id: 'cal-rem-' + postId, date: this.reminderForm.datetime.slice(0, 10), type: 'reminder', title: 'Pengingat: ' + this.getPostTitle(postId), personalNote: this.reminderForm.note.trim(), linkedPostId: postId, isAutoGenerated: true };
-          await VTAAnduDB.put('calendar_events', ev);
-          const ci = this.calendarEvents.findIndex(e => e.id === ev.id);
-          if (ci >= 0) this.calendarEvents[ci] = ev; else this.calendarEvents.push(ev);
-          if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) {} }
-          this.reminderModalPostId = null;
-          this.checkDueReminders();
-          this.showToast('⏰ Pengingat baca disimpan!');
-        },
         checkDueReminders() {
           const now = Date.now();
           const due = this.wishlist.filter(w => w.userId === this.activeWishlistUserId() && w.reminderAt && !w.reminderTriggered && new Date(w.reminderAt).getTime() <= now);
@@ -2902,10 +2986,6 @@ Semoga ruang kecil ini menjadi pengingat bahwa kita selalu boleh memelankan lang
           } catch (err) {
             this.showToast(err.message);
           }
-        },
-        async deleteCalendarEvent(id) {
-          await VTAAnduDB.remove('calendar_events', id);
-          this.calendarEvents = this.calendarEvents.filter(e => e.id !== id);
         },
         eventColor(t) { return { published: '#D89A9E', completed: '#7C9082', reminder: '#E6C280', milestone: '#B97378', wish: '#E6C280', custom: '#8D7B9B' }[t] || '#D89A9E'; },
         eventIcon(t) { return { published: '🌸', completed: '✅', reminder: '⏰', milestone: '🎂', wish: '✨', custom: '📝' }[t] || '📝'; },
@@ -3104,61 +3184,7 @@ Semoga ruang kecil ini menjadi pengingat bahwa kita selalu boleh memelankan lang
           }
           event.target.value = '';
         },
-        async toggleBirthdayMode() {
-          const next = !this.settings.birthdayModeEnabled;
-          await this.saveSetting('birthdayModeEnabled', next);
-          if (next) await this.saveSetting('gateOpened', false);
-          this.showToast(next ? 'Mode Gerbang Ulang Tahun diaktifkan.' : 'Mode Portofolio Profesional aktif.');
-        },
-        async togglePetals() { await this.saveSetting('petalsEnabled', !this.settings.petalsEnabled); },
-        async saveBirthdayLetter() {
-          await this.saveSetting('birthdayLetter', this.letterDraft.trim() || DEFAULT_LETTER);
-          this.showToast('💌 Surat 18 Desember berhasil diperbarui.');
-        },
-        async changePassword() {
-          if (this.passwordForm.newPass.length < 4 || this.passwordForm.newPass !== this.passwordForm.confirmPass) {
-            return this.showToast('Kata sandi minimal 4 karakter dan harus cocok.');
-          }
-          this.currentUser.passwordHash = await hashPassword(this.passwordForm.newPass);
-          await VTAAnduDB.put('users', this.currentUser);
-          if (this.isOwner()) await this.saveSetting('ownerPasswordChanged', true);
-          this.passwordForm = { newPass: '', confirmPass: '' };
-          this.showToast('🔐 Kata sandi berhasil diperbarui!');
-        },
-        generateRssXml() {
-          const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-          const items = this.publishedPosts.map(p => `    <item>\n      <title>${esc(p.title)}</title>\n      <link>https://vta.andu.my.id/#post=${p.id}</link>\n      <guid isPermaLink="true">https://vta.andu.my.id/#post=${p.id}</guid>\n      <pubDate>${new Date(p.createdAt).toUTCString()}</pubDate>\n      <author>${esc(this.getUser(p.authorId).name)}</author>\n      <category>${esc(p.category)}</category>\n      <description><![CDATA[${p.excerpt}]]></description>\n    </item>`).join('\n');
-          return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>VTA — Visi Tulis Aksara</title>\n    <link>https://vta.andu.my.id/</link>\n    <description>Ruang karya tulis Puspita Anugerah Ni'mawati, S.S., M.Pd.</description>\n    <language>id-ID</language>\n    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>\n${items}\n  </channel>\n</rss>`;
-        },
         copyRssXml() { this.copyText(this.generateRssXml()); this.showToast('📡 Kode RSS 2.0 disalin!'); },
-        downloadRssXml() { this.downloadBlob(new Blob([this.generateRssXml()], { type: 'application/rss+xml;charset=utf-8' }), 'feed.xml'); this.showToast('📡 feed.xml diunduh!'); },
-        exportBackupJSON() {
-          const payload = {
-            app: 'VTA — Visi Tulis Aksara (https://vta.andu.my.id)',
-            exportedAt: new Date().toISOString(),
-            data: { users: this.users, posts: this.posts, comments: this.comments, wishlist: this.wishlist, calendar_events: this.calendarEvents, app_settings: Object.entries(this.settings).map(([key, value]) => ({ key, value })) }
-          };
-          this.downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `VTA-Backup-${new Date().toISOString().slice(0, 10)}.json`);
-          this.showToast('💾 Cadangan data (.json) diunduh!');
-        },
-        async importBackupJSON(event) {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          try {
-            const parsed = JSON.parse(await file.text());
-            const d = parsed.data || parsed;
-            if (!Array.isArray(d.posts) || !Array.isArray(d.users)) throw new Error('Invalid');
-            for (const s of VTAAnduDB.STORES) {
-              if (Array.isArray(d[s])) {
-                await VTAAnduDB.clearStore(s);
-                for (const row of d[s]) await VTAAnduDB.put(s, row);
-              }
-            }
-            this.users = d.users; this.posts = d.posts; this.comments = d.comments || []; this.wishlist = d.wishlist || []; this.calendarEvents = d.calendar_events || [];
-            this.showToast('✨ Seluruh data berhasil dipulihkan!');
-          } catch (e) { this.showToast('Format file cadangan tidak valid.'); }
-          event.target.value = '';
-        },
 
         /* ---------- UTILITIES ---------- */
         async toggleDarkMode() {
