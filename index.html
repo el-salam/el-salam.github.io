@@ -1274,6 +1274,143 @@
                 </button>
               </div>
             </div>
+
+            <!-- Live Preview -->
+            <div :class="showMobilePreview ? 'block' : 'hidden lg:block'" class="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
+              <p class="text-[11px] font-bold uppercase tracking-widest text-taupe">Pratinjau Langsung</p>
+              <article class="vta-card rounded-3xl overflow-hidden">
+                <div :class="editorForm.coverStyle || 'cover-rose-dawn'" class="h-28 p-5 flex flex-col justify-between">
+                  <span class="self-start px-3 py-1 rounded-full bg-white/85 text-[#3A3532] text-[11px] font-bold shadow-sm" x-text="editorForm.category"></span>
+                  <span class="text-[11px] font-medium" :class="editorForm.coverStyle === 'cover-midnight-ink' ? 'text-white/90' : 'text-[#3A3532]/85'">⏱️ <span x-text="editorReadTime"></span> menit baca • <span x-text="editorWordCount"></span> kata</span>
+                </div>
+                <div class="p-6 space-y-3">
+                  <h3 class="font-serif text-2xl font-bold text-ink leading-snug" x-text="editorForm.title || 'Judul karyamu akan tampil di sini'"></h3>
+                  <p x-show="editorForm.subtitle" class="text-xs sm:text-sm text-taupe italic" x-text="editorForm.subtitle"></p>
+                  <div class="editorial-prose text-sm" x-html="renderMarkdown(editorForm.content) || '<p style=&quot;opacity:.55&quot;>Pratinjau isi tulisan muncul saat kamu mulai menulis…</p>'"></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <!-- MENU 3: KARYA & KOMENTAR -->
+        <div x-show="dashTab === 'manage'" class="space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex rounded-full bg-surface border border-borderline p-1 text-xs font-semibold">
+              <button @click="manageSubTab = 'published'" :class="manageSubTab === 'published' ? 'bg-terracotta text-white shadow-sm' : 'text-taupe'" class="px-4 py-1.5 rounded-full transition">🌸 Terbit (<span x-text="manageablePosts().filter(p => p.status === 'published').length"></span>)</button>
+              <button @click="manageSubTab = 'draft'" :class="manageSubTab === 'draft' ? 'bg-terracotta text-white shadow-sm' : 'text-taupe'" class="px-4 py-1.5 rounded-full transition">📝 Draf (<span x-text="manageablePosts().filter(p => p.status === 'draft').length"></span>)</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="text" x-model="manageSearch" placeholder="Cari judul…" class="px-4 py-2 rounded-full bg-surface border border-borderline text-xs text-ink focus:outline-none focus:border-roseprimary" />
+              <button x-show="canWrite()" @click="startNewPost()" class="vta-btn px-4 py-2 rounded-full bg-terracotta text-white text-xs font-semibold">✍️ Tulis Baru</button>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div x-show="filteredManagePosts().length === 0" class="vta-card rounded-3xl p-8 text-center text-xs text-taupe">Belum ada karya di bagian ini.</div>
+            <template x-for="p in filteredManagePosts()" :key="p.id">
+              <div class="vta-card rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <div :class="p.coverStyle || 'cover-rose-dawn'" class="w-full sm:w-16 h-12 sm:h-16 rounded-2xl shrink-0"></div>
+                <div class="min-w-0 flex-1">
+                  <p class="font-serif text-lg font-bold text-ink truncate" x-text="p.title"></p>
+                  <p class="text-[11px] text-taupe" x-text="p.category + ' • ' + formatDateID(p.updatedAt || p.createdAt) + ' • ' + countComments(p.id) + ' komentar'"></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                  <button x-show="p.status === 'published'" @click="openReader(p.id)" class="px-3 py-1.5 rounded-full bg-sagebg text-ink">Lihat</button>
+                  <button x-show="p.status === 'draft'" @click="quickPublishDraft(p)" class="px-3 py-1.5 rounded-full bg-sagebg text-ink">🌸 Terbitkan</button>
+                  <button @click="editPost(p)" class="px-3 py-1.5 rounded-full bg-blush text-terracotta">Edit</button>
+                  <button @click="postToDelete = p" class="px-3 py-1.5 rounded-full bg-cream border border-borderline text-taupe hover:text-terracotta">Hapus</button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="vta-card rounded-3xl p-6 space-y-3">
+            <h3 class="font-serif text-xl font-bold text-ink">Komentar &amp; Apresiasi</h3>
+            <div x-show="manageableComments().length === 0" class="text-xs text-taupe py-3">Belum ada komentar masuk.</div>
+            <template x-for="c in manageableComments()" :key="c.id">
+              <div class="p-3.5 rounded-2xl bg-cream border border-borderline space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="font-bold text-ink truncate" x-text="c.userName"></span>
+                    <span x-show="c.reactionEmoji" class="px-2 py-0.5 rounded-full bg-champagne/25 text-[10px] font-semibold" x-text="c.reactionEmoji"></span>
+                  </div>
+                  <span class="text-taupe shrink-0" x-text="formatDateID(c.createdAt)"></span>
+                </div>
+                <p class="text-[11px] text-terracotta font-semibold truncate" x-text="'Pada: ' + getPostTitle(c.postId)"></p>
+                <p class="text-xs text-taupe" x-text="c.text"></p>
+                <button x-show="isOwner() || c.userId === currentUser?.id" @click="deleteComment(c.id)" class="text-[11px] text-taupe hover:text-terracotta font-semibold">Hapus komentar</button>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- MENU 4: KALENDER & WISHLIST -->
+        <div x-show="dashTab === 'calendar'" class="space-y-6">
+          <div class="grid lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 vta-card rounded-3xl p-5 sm:p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <button @click="prevMonth()" class="w-9 h-9 rounded-full bg-cream border border-borderline text-ink">‹</button>
+                <h3 class="font-serif text-xl font-bold text-ink" x-text="calMonthLabel()"></h3>
+                <button @click="nextMonth()" class="w-9 h-9 rounded-full bg-cream border border-borderline text-ink">›</button>
+              </div>
+              <div class="grid grid-cols-7 text-center text-[10px] font-bold uppercase tracking-wider text-taupe">
+                <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5">
+                <template x-for="cell in calendarCells()" :key="cell.ds">
+                  <button @click="selectedCalDate = cell.ds"
+                          :class="[cell.ds === selectedCalDate ? 'ring-2 ring-terracotta bg-blush/60' : 'bg-cream hover:bg-blush/40', cell.inMonth ? 'text-ink' : 'opacity-35', cell.isToday ? 'font-bold border-terracotta' : 'border-borderline']"
+                          class="h-12 sm:h-14 rounded-xl border text-xs flex flex-col items-center justify-center gap-1 transition">
+                    <span x-text="cell.day"></span>
+                    <span class="flex gap-0.5 h-1.5">
+                      <template x-for="ev in cell.events.slice(0, 3)" :key="ev.id">
+                        <span class="w-1.5 h-1.5 rounded-full" :style="`background:${eventColor(ev.type)}`"></span>
+                      </template>
+                    </span>
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 space-y-6">
+              <div class="vta-card rounded-3xl p-5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-serif text-lg font-bold text-ink" x-text="formatDateID(selectedCalDate)"></h3>
+                  <button @click="openCalModal(null, selectedCalDate)" class="vta-btn px-3.5 py-1.5 rounded-full bg-terracotta text-white text-[11px] font-semibold">+ Catatan</button>
+                </div>
+                <div x-show="eventsOn(selectedCalDate).length === 0" class="text-xs text-taupe py-2">Belum ada agenda di tanggal ini.</div>
+                <template x-for="ev in eventsOn(selectedCalDate)" :key="ev.id">
+                  <div class="p-3.5 rounded-2xl bg-cream border border-borderline space-y-1">
+                    <div class="flex items-start justify-between gap-2">
+                      <p class="text-xs font-bold text-ink"><span x-text="eventIcon(ev.type)"></span> <span x-text="ev.title"></span></p>
+                      <div x-show="!ev.isAutoGenerated" class="flex gap-2 text-[11px] font-semibold shrink-0">
+                        <button @click="openCalModal(ev)" class="text-terracotta">Edit</button>
+                        <button @click="deleteCalendarEvent(ev.id)" class="text-taupe hover:text-terracotta">Hapus</button>
+                      </div>
+                    </div>
+                    <p x-show="ev.personalNote" class="text-[11px] text-taupe leading-relaxed" x-text="ev.personalNote"></p>
+                  </div>
+                </template>
+              </div>
+
+              <div class="vta-card rounded-3xl p-5 space-y-3">
+                <h3 class="font-serif text-lg font-bold text-ink">🔖 Wishlist Bacaan</h3>
+                <div x-show="wishlist.filter(w => w.userId === activeWishlistUserId()).length === 0" class="text-xs text-taupe py-2">Belum ada tulisan di wishlist. Tekan 🤍 pada kartu karya untuk menyimpannya.</div>
+                <template x-for="w in wishlist.filter(w => w.userId === activeWishlistUserId())" :key="w.id">
+                  <div class="p-3.5 rounded-2xl bg-cream border border-borderline flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-xs font-bold text-ink truncate" x-text="getPostTitle(w.postId)"></p>
+                      <p class="text-[11px] text-taupe" x-text="w.status === 'completed' ? '✅ Selesai dibaca' : (w.reminderAt ? '⏰ ' + formatDateTimeID(w.reminderAt) : '🔖 Ingin dibaca')"></p>
+                    </div>
+                    <button @click="openReader(w.postId)" class="px-3 py-1 rounded-full bg-blush text-terracotta text-[11px] font-semibold shrink-0">Baca</button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- MENU 5: PENGATURAN PROFIL & SITUS -->
         <div x-show="dashTab === 'settings'" class="space-y-6">
           <!-- Profile & Photo -->
@@ -2958,6 +3095,22 @@ Semoga ruang kecil ini menjadi pengingat bahwa kita selalu boleh memelankan lang
           }
         },
         eventColor(t) { return { published: '#D89A9E', completed: '#7C9082', reminder: '#E6C280', milestone: '#B97378', wish: '#E6C280', custom: '#8D7B9B' }[t] || '#D89A9E'; },
+        calMonthLabel() { return new Date(this.calYear, this.calMonth, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }); },
+        eventsOn(ds) { return this.calendarEvents.filter(e => (e.date || '').slice(0, 10) === ds); },
+        calendarCells() {
+          const pad = n => String(n).padStart(2, '0');
+          const first = new Date(this.calYear, this.calMonth, 1);
+          const start = new Date(this.calYear, this.calMonth, 1 - first.getDay());
+          const t = new Date();
+          const today = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+          const cells = [];
+          for (let i = 0; i < 42; i++) {
+            const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+            const ds = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            cells.push({ ds, day: d.getDate(), inMonth: d.getMonth() === this.calMonth, isToday: ds === today, events: this.eventsOn(ds) });
+          }
+          return cells;
+        },
         eventIcon(t) { return { published: '🌸', completed: '✅', reminder: '⏰', milestone: '🎂', wish: '✨', custom: '📝' }[t] || '📝'; },
 
         /* ---------- SETTINGS, PHOTO, RSS & BACKUP ---------- */
